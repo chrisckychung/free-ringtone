@@ -32,9 +32,13 @@ h1{margin:0;font-size:clamp(24px,5vw,32px);letter-spacing:-.02em;line-height:1.2
 .file span{color:var(--mute);font-size:14px}
 .wv{position:relative;margin:10px 0 0}
 canvas{display:block;width:100%;border-radius:10px;background:#f4f1f9;touch-action:pan-y}
-#wave{height:110px;cursor:pointer}
-#zoom{height:70px;margin-top:6px}
-.zl{font-size:12.5px;color:var(--mute);margin-top:10px}
+#wave{height:130px;cursor:pointer}
+.zbar{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px}
+.zbar .btn{min-width:44px;font-size:18px}
+.zbar #zall{font-size:14px}
+.zv{min-width:42px;text-align:center;font-weight:700;color:var(--ac2);font-variant-numeric:tabular-nums}
+.pan{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:12.5px;color:var(--mute);white-space:nowrap}
+#rpan{accent-color:#9a91ab;height:22px}
 .times{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px;font-variant-numeric:tabular-nums}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 .lbl{font-weight:700;font-size:15px;margin:16px 0 4px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}

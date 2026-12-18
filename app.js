@@ -4,7 +4,7 @@
   const BASE = document.documentElement.dataset.base || '';
   const T = window.RT_I18N[LANG];
   const MAXLEN = 29, MINLEN = 5, RATE = 44100, KBPS = 192;
-  const S = { buf: null, mono: null, peaks: null, dur: 0, start: 0, len: MAXLEN, fin: 2, fout: 1, name: '', playing: null, raf: 0 };
+  const S = { buf: null, mono: null, peaks: null, dur: 0, start: 0, len: MAXLEN, fin: 2, fout: 1, zoom: 1, v0: 0, name: '', playing: null, raf: 0 };
   let ctx = null;
   const $ = s => document.querySelector(s);
   const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
@@ -38,9 +38,9 @@
    <div class="file"><b id="fname0"></b><span>${T.total} <span id="tdur"></span></span></div>
    <h2 style="margin-top:12px">${T.cutTitle}</h2>
    <p class="hint">${T.waveHint}</p>
+   <div class="zbar"><button type="button" class="btn line sm" id="zout" aria-label="${T.zoomOut}">－</button><span class="zv" id="zv">×1</span><button type="button" class="btn line sm" id="zin" aria-label="${T.zoomIn}">＋</button><button type="button" class="btn line sm" id="zall">${T.zoomAll}</button></div>
    <div class="wv"><canvas id="wave" aria-label="waveform"></canvas></div>
-   <div class="zl">${T.zoomLbl}</div>
-   <canvas id="zoom"></canvas>
+   <div class="pan hidden" id="panbox"><span>◀ ${T.pan} ▶</span><input type="range" id="rpan" min="0" max="1" step="0.01" value="0" aria-label="${T.pan}"></div>
    <div class="times"><span>${T.start} <b id="tst"></b></span><span>${T.end} <b id="ten"></b></span></div>
 
    <div class="lbl"><span>${T.start}</span></div>
@@ -111,7 +111,7 @@
       if (!buf || buf.duration < 1) throw new Error('short');
       S.buf = buf; S.dur = buf.duration;
       S.name = f.name.replace(/\.[^.]+$/, '');
-      buildMono(); S.len = maxLen(); S.start = 0;
+      buildMono(); S.len = maxLen(); S.start = 0; S.zoom = 1; S.v0 = 0;
       recommend(true);
       $('#fname0').textContent = f.name; $('#tdur').textContent = fmt(S.dur);
       $('#fname').value = (S.name + T.fnameSuffix).slice(0, 80);
@@ -163,49 +163,35 @@
   /* ---------- drawing ---------- */
   function fitCanvas(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return [w, h, d]; }
   function fades() { let a = S.fin, b = S.fout; if (a + b > S.len) { const k = S.len / (a + b); a *= k; b *= k; } return [a, b]; }
+  const vlen = () => S.dur / S.zoom;
+  function clampView() { S.v0 = clamp(S.v0, 0, Math.max(0, S.dur - vlen())); }
+  function centerSel() { const vl = vlen(); S.v0 = S.len >= vl ? S.start - vl * 0.05 : S.start + S.len / 2 - vl / 2; clampView(); }
+  function setZoom(z) { const maxZ = Math.max(1, Math.pow(2, Math.floor(Math.log2(S.dur / 2)))); S.zoom = clamp(z, 1, maxZ); centerSel(); syncUI(); }
   function drawWave(ph) {
-    const cv = $('#wave'); if (!S.peaks || cv.offsetParent === null) return;
-    const [w, h] = fitCanvas(cv), g = cv.getContext('2d'), pk = S.peaks, N = pk.length;
-    g.clearRect(0, 0, w, h);
-    const x0 = S.start / S.dur * w, x1 = (S.start + S.len) / S.dur * w;
-    g.fillStyle = 'rgba(109,63,192,.14)'; g.fillRect(x0, 0, x1 - x0, h);
-    const mid = h / 2;
-    for (let x = 0; x < w; x++) {
-      const i0 = Math.floor(x / w * N), i1 = Math.max(i0 + 1, Math.floor((x + 1) / w * N));
-      let v = 0; for (let i = i0; i < i1; i++) if (pk[i] > v) v = pk[i];
-      const a = Math.max(1, v / S.ptop * (h / 2 - 4));
-      g.fillStyle = x >= x0 && x <= x1 ? '#6d3fc0' : '#bdb3d2';
-      g.fillRect(x, mid - a, 1, a * 2);
-    }
-    g.fillStyle = '#56309c'; g.fillRect(Math.round(x0) - 1, 0, 2, h); g.fillRect(Math.round(x1) - 1, 0, 2, h);
-    if (ph != null) { const px = ph / S.dur * w; g.fillStyle = '#e0457b'; g.fillRect(Math.round(px) - 1, 0, 2, h); }
-  }
-  function drawZoom(ph) {
-    const cv = $('#zoom'); if (!S.mono || cv.offsetParent === null) return;
+    const cv = $('#wave'); if (!S.mono || cv.offsetParent === null) return;
     const [w, h] = fitCanvas(cv), g = cv.getContext('2d'), m = S.mono, sr = S.buf.sampleRate;
-    const pad = 1, a = Math.max(0, S.start - pad), z = Math.min(S.dur, S.start + S.len + pad), span = z - a;
-    S.zr = [a, z];
+    const a = S.v0, span = vlen(), tx = t => (t - a) / span * w;
     g.clearRect(0, 0, w, h);
-    const tx = t => (t - a) / span * w;
     const x0 = tx(S.start), x1 = tx(S.start + S.len);
-    g.fillStyle = 'rgba(109,63,192,.10)'; g.fillRect(x0, 0, x1 - x0, h);
+    g.fillStyle = 'rgba(109,63,192,.13)'; g.fillRect(x0, 0, x1 - x0, h);
     const mid = h / 2, n0 = Math.floor(a * sr), spp = span * sr / w;
     for (let x = 0; x < w; x++) {
       const s0 = n0 + Math.floor(x * spp), s1 = Math.min(m.length, n0 + Math.floor((x + 1) * spp));
-      let v = 0; const st = Math.max(1, Math.floor((s1 - s0) / 64)); for (let j = s0; j < s1; j += st) { const q = Math.abs(m[j]); if (q > v) v = q; }
-      const amp = Math.max(1, v / S.ptop * (h / 2 - 3));
-      g.fillStyle = x >= x0 && x <= x1 ? '#6d3fc0' : '#cfc7de';
+      let v = 0; const st = Math.max(1, Math.floor((s1 - s0) / 48)); for (let j = s0; j < s1; j += st) { const q = Math.abs(m[j]); if (q > v) v = q; }
+      const amp = Math.max(1, v / S.ptop * (h / 2 - 4));
+      g.fillStyle = x >= x0 && x <= x1 ? '#6d3fc0' : '#c3b9d6';
       g.fillRect(x, mid - amp, 1, amp * 2);
     }
-    const [fi, fo] = fades();
-    g.strokeStyle = '#e0457b'; g.lineWidth = Math.max(1.5, (window.devicePixelRatio || 1) * 1.2); g.beginPath();
-    g.moveTo(x0, fi ? h - 2 : 2); g.lineTo(tx(S.start + fi), 2); g.lineTo(tx(S.start + S.len - fo), 2); g.lineTo(x1, fo ? h - 2 : 2); g.stroke();
+    const [fi, fo] = fades(), d = window.devicePixelRatio || 1;
+    g.strokeStyle = '#e0457b'; g.lineWidth = Math.max(1.5, d * 1.3); g.beginPath();
+    g.moveTo(x0, fi ? h - 3 : 3); g.lineTo(tx(S.start + fi), 3); g.lineTo(tx(S.start + S.len - fo), 3); g.lineTo(x1, fo ? h - 3 : 3); g.stroke();
     g.fillStyle = '#56309c'; g.fillRect(Math.round(x0) - 1, 0, 2, h); g.fillRect(Math.round(x1) - 1, 0, 2, h);
     if (ph != null) { g.fillStyle = '#e0457b'; g.fillRect(Math.round(tx(ph)) - 1, 0, 2, h); }
   }
-  function draw(ph) { drawWave(ph); drawZoom(ph); }
+  function draw(ph) { drawWave(ph); }
 
   /* ---------- UI sync ---------- */
+  function keepVisible() { if (S.zoom > 1 && (S.start < S.v0 || S.start > S.v0 + vlen() * 0.9)) centerSel(); }
   function syncUI() {
     const ml = maxLen(), mn = minLen();
     S.len = clamp(S.len, mn, ml); S.start = clamp(S.start, 0, Math.max(0, S.dur - S.len));
@@ -216,6 +202,10 @@
     document.querySelectorAll('[data-chip=len]').forEach(b => { const v = +b.dataset.v; b.disabled = v > ml + 0.05 && v !== 29; b.setAttribute('aria-pressed', String(v === 29 ? Math.abs(S.len - ml) < 0.01 : Math.abs(S.len - v) < 0.01)); });
     document.querySelectorAll('[data-chip=fin]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.fin)));
     document.querySelectorAll('[data-chip=fout]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.fout)));
+    keepVisible(); clampView();
+    $('#zv').textContent = '×' + S.zoom; $('#zout').disabled = S.zoom <= 1; $('#zall').disabled = S.zoom <= 1;
+    const maxZ = Math.max(1, Math.pow(2, Math.floor(Math.log2(S.dur / 2)))); $('#zin').disabled = S.zoom >= maxZ;
+    const rp = $('#rpan'); $('#panbox').classList.toggle('hidden', S.zoom <= 1); rp.max = Math.max(0, Math.round((S.dur - vlen()) * 100) / 100); rp.value = S.v0;
     draw(S.playing ? S.playing.pos() : null);
   }
 
@@ -296,8 +286,8 @@
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
   const atX = (cv, e) => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
-  $('#wave').addEventListener('click', e => { if (!S.buf) return; S.start = Math.round(clamp(atX(e.currentTarget, e) * S.dur, 0, S.dur - S.len) * 10) / 10; syncUI(); play(); });
-  $('#zoom').addEventListener('click', e => { if (!S.buf || !S.zr) return; const [a, z] = S.zr; S.start = Math.round(clamp(a + atX(e.currentTarget, e) * (z - a), 0, S.dur - S.len) * 10) / 10; syncUI(); play(); });
+  $('#wave').addEventListener('click', e => { if (!S.buf) return; S.start = Math.round(clamp(S.v0 + atX(e.currentTarget, e) * vlen(), 0, S.dur - S.len) * 10) / 10; syncUI(); play(); });
+  $('#rpan').addEventListener('input', e => { S.v0 = +e.target.value; clampView(); draw(S.playing ? S.playing.pos() : null); });
   $('#rstart').addEventListener('input', e => { S.start = +e.target.value; if (S.playing) stop(); syncUI(); });
   $('#rlen').addEventListener('input', e => { S.len = +e.target.value; if (S.playing) stop(); syncUI(); });
   document.addEventListener('click', e => {
@@ -307,6 +297,9 @@
     else if (b.dataset.chip === 'fin') { S.fin = +b.dataset.v; syncUI(); }
     else if (b.dataset.chip === 'fout') { S.fout = +b.dataset.v; syncUI(); }
     else if (b.dataset.tab) setTab(b.dataset.tab);
+    else if (b.id === 'zin') setZoom(S.zoom * 2);
+    else if (b.id === 'zout') setZoom(S.zoom / 2);
+    else if (b.id === 'zall') setZoom(1);
     else if (b.id === 'rec') { recommend(false); syncUI(); play(); }
     else if (b.id === 'play') { S.playing ? stop() : play(); }
     else if (b.id === 'savebtn') save();
