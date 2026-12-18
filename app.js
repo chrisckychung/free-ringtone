@@ -28,6 +28,7 @@
    <img class="hero" src="${BASE}img/hero.png" alt="" width="638" height="498">
    <div class="drop" id="drop">
     <label class="btn big" style="margin:0"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg" hidden>♪ ${T.pickBtn}</label>
+    <p class="ios hidden" id="iospick">${T.iosPick}</p>
     <p>${T.pickDrop}</p>
    </div>
    <p class="hint">${T.pickHint}</p>
@@ -88,6 +89,7 @@
 
   if (/NAVER|KAKAOTALK|Line\/|Instagram|FBAN|FBAV|DaumApps|everytimeApp|BAND\//i.test(navigator.userAgent)) $('#inapp').classList.remove('hidden');
   if (/Android/i.test(navigator.userAgent)) setTab('g');
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('#iospick').classList.remove('hidden');
 
   /* ---------- loading ---------- */
   function getCtx() {
@@ -110,7 +112,7 @@
       const buf = await decode(ab);
       if (!buf || buf.duration < 1) throw new Error('short');
       S.buf = buf; S.dur = buf.duration;
-      S.name = f.name.replace(/\.[^.]+$/, '');
+      S.name = f.name.replace(/\.[^.]+$/, '').replace(/^TalkAudio_/i, '');
       buildMono(); S.len = maxLen(); S.start = 0; S.zoom = 1; S.v0 = 0;
       recommend(true);
       $('#fname0').textContent = f.name; $('#tdur').textContent = fmt(S.dur);

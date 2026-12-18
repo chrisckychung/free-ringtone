@@ -27,6 +27,7 @@ h1{margin:0;font-size:clamp(24px,5vw,32px);letter-spacing:-.02em;line-height:1.2
 .drop{border:2px dashed #c9bfdc;border-radius:16px;padding:22px 14px;text-align:center;background:#faf8fd;transition:.15s}
 .drop.over{border-color:var(--ac);background:var(--soft)}
 .drop p{margin:10px 0 0;color:var(--mute);font-size:14px}
+.drop p.ios{color:var(--ac2);font-weight:700}
 .file{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .file b{font-size:16px;word-break:break-all}
 .file span{color:var(--mute);font-size:14px}
